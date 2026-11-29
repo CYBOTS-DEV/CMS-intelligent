@@ -1,8 +1,8 @@
 {
-  "content": "@cms-intelligent/content-service",
+  "name": "@cms-intelligent/content-service",
   "version": "0.1.0",
   "private": true,
-  "ContentService : contenus, versions, médias et API de diffusion (squelette, mois suivants)ription": "ContentService : contenus, versions, médias et API de diffusion (squelette, mois suivants)",
+  "description": "ContentService : contenus, versions, médias et API de diffusion (squelette, mois suivants)",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",

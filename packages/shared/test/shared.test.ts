@@ -112,4 +112,19 @@ describe("Configuration et logs", () => {
         expect(res.status).toBe(400);
         expect(res.body.error).toMatchObject({ code: "VALIDATION_ERROR", details: { a: expect.any(Array) } });
     });
+
+    it("distingue un corps trop volumineux (413 PAYLOAD_TOO_LARGE) d'un JSON mal formé (400 BAD_REQUEST)", async () => {
+        const app = express();
+        app.use(express.json({ limit: "1kb" }));
+        app.post("/v", (_req, res) => {
+            res.json({ ok: true });
+        });
+        app.use(errorHandler(silentLogger));
+        const tooLarge = await request(app).post("/v").send({ a: "x".repeat(2000) });
+        expect(tooLarge.status).toBe(413);
+        expect(tooLarge.body.error.code).toBe("PAYLOAD_TOO_LARGE");
+        const malformed = await request(app).post("/v").set("Content-Type", "application/json").send("{mal formé");
+        expect(malformed.status).toBe(400);
+        expect(malformed.body.error.code).toBe("BAD_REQUEST");
+    });
 });

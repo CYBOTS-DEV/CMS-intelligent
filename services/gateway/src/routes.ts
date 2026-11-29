@@ -6,6 +6,8 @@ export interface ServiceRoute {
     name: string;
     prefix: string;
     target: string;
+    /** Délai maximal d'attente de la réponse du service (ms). */
+    timeoutMs: number;
 }
 
 export interface ServiceTargets {
@@ -14,8 +16,16 @@ export interface ServiceTargets {
     content: string;
 }
 
-export const buildRoutes = (targets: ServiceTargets): ServiceRoute[] => [
-    { name: "auth-service", prefix: "/api/auth", target: targets.auth },
-    { name: "ai-parser-service", prefix: "/api/ai", target: targets.aiParser },
-    { name: "content-service", prefix: "/api/content", target: targets.content },
+export interface RouteTimeouts {
+    defaultMs: number;
+    /** Une analyse IA attend le LLM : délai plus long, supérieur à LLM_TIMEOUT_MS de l'AiParserService. */
+    aiParserMs: number;
+}
+
+export const DEFAULT_TIMEOUTS: RouteTimeouts = { defaultMs: 15_000, aiParserMs: 60_000 };
+
+export const buildRoutes = (targets: ServiceTargets, timeouts: RouteTimeouts = DEFAULT_TIMEOUTS): ServiceRoute[] => [
+    { name: "auth-service", prefix: "/api/auth", target: targets.auth, timeoutMs: timeouts.defaultMs },
+    { name: "ai-parser-service", prefix: "/api/ai", target: targets.aiParser, timeoutMs: timeouts.aiParserMs },
+    { name: "content-service", prefix: "/api/content", target: targets.content, timeoutMs: timeouts.defaultMs },
 ];
