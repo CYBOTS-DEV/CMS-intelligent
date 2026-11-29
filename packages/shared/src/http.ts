@@ -38,7 +38,10 @@ export const errorHandler = (logger: Logger): ErrorRequestHandler => (err, req, 
         body = { code: "VALIDATION_ERROR", message: "Données invalides.", details: fieldErrors(err.issues) };
     } else if (isBodyParserError(err)) {
         status = err.status;
-        body = { code: "BAD_REQUEST", message: "Corps de requête invalide." };
+        body =
+            err.type === "entity.too.large"
+                ? { code: "PAYLOAD_TOO_LARGE", message: "Corps de requête trop volumineux." }
+                : { code: "BAD_REQUEST", message: "Corps de requête invalide." };
     }
 
     if (status >= 500) {

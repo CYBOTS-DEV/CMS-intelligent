@@ -3,10 +3,12 @@
 CMS headless intelligent pour des sites générés (notamment avec **Lovable**) : analyse du site, détection des
 contenus éditables par un LLM, JSON Schema, formulaires dynamiques, versioning et API de restitution.
 
-> **État actuel : fondations du mois 1.** Authentification, API Gateway, coquille de l'interface (variante B
-> « tableau de bord moderne », menu à droite), toasts. L'analyse IA, la gestion des contenus, des médias et
-> le journal d'audit sont **prévus pour les mois suivants** : leurs services ne sont que des squelettes et leurs
-> pages sont marquées « à venir » dans l'interface.
+> **État actuel : mois 1 et mois 2.** Authentification, API Gateway, coquille de l'interface (variante B
+> « tableau de bord moderne », menu à droite), toasts, et **AiParserService** : analyse d'un instantané HTML/DOM,
+> détection des sections et champs éditables par un LLM (fournisseur simulé par défaut), JSON Schema 2020-12
+> validé (Zod + Ajv) — voir [services/ai-parser/README.md](services/ai-parser/README.md). La gestion des
+> contenus (formulaires, versioning), des médias et le journal d'audit sont **prévus pour les mois suivants** :
+> ContentService n'est qu'un squelette et ces pages sont marquées « à venir » dans l'interface.
 
 ---
 
@@ -23,7 +25,7 @@ packages/
 services/
   gateway/   :4000     API Gateway (processus indépendant, point d'entrée unique /api)
   auth/      :4001     AuthService (MongoDB) — opérationnel
-  ai-parser/ :4002     AiParserService — squelette (santé + route protégée de statut)
+  ai-parser/ :4002     AiParserService — analyse HTML/DOM par LLM, JSON Schema (résultats en mémoire)
   content/   :4003     ContentService — squelette (santé + route protégée de statut)
 ```
 
@@ -31,7 +33,7 @@ services/
 
 ```
 Navigateur ──► Vite (5173) ──/api──► API Gateway (4000) ──/api/auth────► AuthService (4001) ──► MongoDB
-                                                       ├─/api/ai──────► AiParserService (4002)
+                                                       ├─/api/ai──────► AiParserService (4002) ──► LLM (optionnel)
                                                        └─/api/content─► ContentService (4003)
 ```
 
@@ -47,7 +49,8 @@ Navigateur ──► Vite (5173) ──/api──► API Gateway (4000) ──/a
 ### Principes appliqués
 
 - **Back-end** : SOLID, *Repository* (`services/auth/src/repositories/ports.ts`, implémentations Mongo et
-  mémoire), *Factory* et **injection de dépendances** par composition explicite (`container.ts`, `createApp(deps)`).
+  mémoire ; `services/ai-parser/src/repositories/analysis.repository.ts`), *Factory* (fournisseur LLM, schéma
+  de champ par type) et **injection de dépendances** par composition explicite (`container.ts`, `createApp(deps)`).
 - **Front-end MVP** : `model/` (client HTTP, modèles d'API, types), `presenters/` (hooks d'état et de logique),
   `views/` (composants sans logique métier). Les dépendances sont injectées par contexte
   (`presenters/dependencies.ts`), ce qui permet les tests avec des modèles simulés.
@@ -135,6 +138,12 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 | `ALLOWED_ORIGINS` | gateway, auth | Origines autorisées (CORS et contrôle de l'en-tête `Origin`), séparées par des virgules |
 | `RATE_LIMIT_WINDOW_MINUTES`, `RATE_LIMIT_MAX` | gateway | Limitation de débit globale |
 | `AUTH_SERVICE_URL`, `AI_PARSER_SERVICE_URL`, `CONTENT_SERVICE_URL` | gateway | Adresses internes des services |
+| `AI_PARSER_PROXY_TIMEOUT_MS` | gateway | Délai de relais vers l'AiParserService (60 000 ms), supérieur à `LLM_TIMEOUT_MS` |
+| `LLM_PROVIDER` | ai-parser | `mock` (défaut : simulé, hors ligne, sans clé) ou `openai-compatible` |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | ai-parser | Fournisseur réel uniquement (obligatoires dans ce cas) ; la clé reste dans `.env` |
+| `LLM_TIMEOUT_MS`, `LLM_MAX_OUTPUT_TOKENS` | ai-parser | Délai (45 000 ms) et taille maximale de la réponse du LLM |
+| `AI_MAX_HTML_CHARS` | ai-parser | Taille maximale du HTML soumis (500 000 caractères) |
+| `AI_RATE_LIMIT_WINDOW_MINUTES`, `AI_RATE_LIMIT_MAX` | ai-parser | Analyses autorisées par utilisateur (10 / 15 min) |
 | `MONGODB_URI` | auth | URI de la base MongoDB d'AuthService |
 | `JWT_ACCESS_SECRET` | auth, ai-parser, content | Secret de signature des JWT (≥ 32 caractères, **identique** dans ces services) |
 | `CSRF_SECRET` | auth | Secret du jeton CSRF (≥ 32 caractères, différent du précédent) |
@@ -224,8 +233,13 @@ Ce que couvrent les tests :
   (révocation de la famille), déconnexion, CSRF double submit, contrôle d'`Origin`, rôles, inscription
   désactivée, interdiction de s'attribuer un rôle, limitation des tentatives, validation, injection NoSQL ;
   dépôts Mongo contre un vrai `mongod` (opt-in).
-- **gateway** : relais, santé agrégée, 502 quand un service est arrêté, CORS.
-- **web** : menu unique à **droite** pour chaque rôle, `main` unique, filtrage des entrées par rôle, tiroir mobile,
+- **gateway** : relais, santé agrégée, 502 quand un service est arrêté, CORS, délai de relais propre à chaque service.
+- **ai-parser** : validation des entrées, extraction (scripts/iframes ignorés, limites), prompt (délimiteurs à
+  nonce, faux marqueurs), fournisseur simulé de bout en bout sur une page fictive multi-sections, JSON Schema validé
+  par Ajv (draft 2020-12), rejet des réponses IA malformées/incohérentes, injection de prompt, fournisseur réel
+  testé avec un `fetch` simulé (aucun appel réseau), API (401/403/404/413/422/429/502).
+- **shared** : 413 `PAYLOAD_TOO_LARGE` distinct des autres erreurs de corps.
+- **web** : page Analyse IA (rôles, affichage en texte seul, avertissements, limites, toasts), menu unique à **droite** pour chaque rôle, `main` unique, filtrage des entrées par rôle, tiroir mobile,
   toasts de succès/erreur, connexion (validation, 401, 429), client HTTP (CSRF, refresh, réessai).
 
 ---
@@ -255,13 +269,16 @@ proxy Vite rend les appels *same-origin*. Accéder au front par une **adresse IP
 - **Docker** : aucun Dockerfile n'est fourni à ce stade (sera traité avec l'environnement Docker de l'entreprise).
 - Limiteurs de débit **en mémoire** : valables pour une seule instance (prévoir Redis en cas de mise à l'échelle).
 - La gateway ne vérifie pas elle-même les JWT : chaque service protège ses routes.
+- **AiParserService** : entrée HTML uniquement (pas de récupération d'URL, pas d'analyse de fichiers TSX), résultats
+  conservés **en mémoire** (perdus au redémarrage, MongoDB non branché), fournisseur LLM réel **jamais testé** avec
+  un vrai service. Détails : [services/ai-parser/README.md](services/ai-parser/README.md#limites-connues).
 - `apps/web/prototypes/cms-shell.prototype.html` : maquette HTML statique de la variante B retenue (« Tableau de
   bord moderne »), conservée comme référence visuelle ; elle n'est ni importée ni déployée. L'interface réelle de
   cette variante est implémentée dans `apps/web/src`. Ouverture : double-clic sur le fichier.
 
-## 9. Étapes suivantes (mois 2 et au-delà)
+## 9. Étapes suivantes
 
-1. AiParserService : analyse du code/DOM d'un site Lovable, détection des sections par LLM, JSON Schema strict.
+1. AiParserService : test avec un fournisseur LLM réel (clé à fournir), persistance MongoDB des analyses.
 2. ContentService : CRUD, versioning, médias, API de restitution, journal d'audit.
 3. Front : formulaires dynamiques à partir du JSON Schema, sanitisation des contenus riches.
 4. Dockerfiles multi-stage, CI, base MongoDB persistante.

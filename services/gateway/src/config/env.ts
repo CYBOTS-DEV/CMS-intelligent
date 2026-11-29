@@ -14,6 +14,8 @@ const envSchema = z.object({
     AUTH_SERVICE_URL: urlSchema.default("http://127.0.0.1:4001"),
     AI_PARSER_SERVICE_URL: urlSchema.default("http://127.0.0.1:4002"),
     CONTENT_SERVICE_URL: urlSchema.default("http://127.0.0.1:4003"),
+    // Délai de relais vers l'AiParserService : doit rester supérieur à LLM_TIMEOUT_MS (45 s par défaut).
+    AI_PARSER_PROXY_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(180_000).default(60_000),
 });
 
 export type GatewayEnv = z.infer<typeof envSchema>;

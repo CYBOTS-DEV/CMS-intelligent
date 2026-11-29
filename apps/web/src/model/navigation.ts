@@ -29,10 +29,9 @@ export const NAV_ITEMS: NavItem[] = [
         to: "/analyse-ia",
         label: "Analyse IA",
         icon: "ai",
-        available: false,
+        available: true,
         roles: ["admin", "editor"],
-        plannedFor: "Mois suivants",
-        description: "Analyse du code source ou du DOM d'un site Lovable et détection des champs éditables par un LLM.",
+        description: "Analyse d'un instantané HTML/DOM d'un site Lovable et détection des champs éditables par un LLM.",
     },
     {
         to: "/medias",

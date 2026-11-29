@@ -5,7 +5,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { silentLogger } from "@cms-intelligent/shared";
 import { createGateway } from "../src/app.js";
-import { buildRoutes } from "../src/routes.js";
+import { buildRoutes, type RouteTimeouts } from "../src/routes.js";
 
 const ORIGIN = "http://localhost:5173";
 let upstream: Server;
@@ -16,6 +16,10 @@ beforeAll(async () => {
     const app = express();
     app.get("/api/auth/health", (_req, res) => res.json({ status: "ok" }));
     app.get("/api/content/health", (_req, res) => res.status(503).json({ status: "degraded" }));
+    // Réponse lente : sert à vérifier le délai de relais propre à chaque service.
+    app.get(["/api/ai/slow", "/api/content/slow"], (_req, res) => {
+        setTimeout(() => res.json({ slow: true }), 300);
+    });
     app.all("/{*path}", express.json(), (req, res) => {
         res.cookie("cms_refresh", "valeur", { httpOnly: true });
         res.json({
@@ -36,9 +40,12 @@ beforeAll(async () => {
 
 afterAll(() => new Promise<void>((resolve) => upstream.close(() => resolve())));
 
-const gateway = (overrides: Partial<{ max: number; aiParser: string }> = {}) =>
+const gateway = (overrides: Partial<{ max: number; aiParser: string; timeouts: RouteTimeouts }> = {}) =>
     createGateway({
-        routes: buildRoutes({ auth: upstreamUrl, aiParser: overrides.aiParser ?? "http://127.0.0.1:9", content: upstreamUrl }),
+        routes: buildRoutes(
+            { auth: upstreamUrl, aiParser: overrides.aiParser ?? "http://127.0.0.1:9", content: upstreamUrl },
+            overrides.timeouts,
+        ),
         allowedOrigins: [ORIGIN],
         trustProxy: 0,
         rateLimit: { windowMs: 60_000, max: overrides.max ?? 1000 },
@@ -74,6 +81,15 @@ describe("API Gateway", () => {
         const res = await request(gateway()).get("/api/ai/status");
         expect(res.status).toBe(502);
         expect(res.body.error.code).toBe("BAD_GATEWAY");
+    });
+
+    it("applique un délai de relais propre à chaque service (plus long pour l'analyse IA)", async () => {
+        const app = gateway({ aiParser: upstreamUrl, timeouts: { defaultMs: 100, aiParserMs: 2000 } });
+        const slowContent = await request(app).get("/api/content/slow");
+        expect(slowContent.status).toBe(502);
+        const slowAi = await request(app).get("/api/ai/slow");
+        expect(slowAi.status).toBe(200);
+        expect(slowAi.body).toEqual({ slow: true });
     });
 
     it("agrège la santé des services", async () => {

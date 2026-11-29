@@ -58,8 +58,9 @@ export function createGateway(deps: GatewayDeps): Express {
                 target: route.target,
                 pathFilter: (path) => path === route.prefix || path.startsWith(`${route.prefix}/`),
                 xfwd: true,
-                proxyTimeout: 15000,
-                timeout: 15000,
+                // Seul le délai côté service est borné : à expiration, la réponse est un 502 JSON
+                // (l'option `timeout` couperait la socket du client sans réponse).
+                proxyTimeout: route.timeoutMs,
                 on: {
                     error: (error, _req, res) => {
                         deps.logger.warn("Service injoignable", { service: route.name, error: error.message });

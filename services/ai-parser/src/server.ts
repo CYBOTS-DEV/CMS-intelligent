@@ -1,21 +1,19 @@
 import "dotenv/config";
-import { AccessTokenService, createLogger } from "@cms-intelligent/shared";
+import { createLogger } from "@cms-intelligent/shared";
 import { createApp } from "./app.js";
 import { loadEnv } from "./config/env.js";
+import { createContainer } from "./container.js";
 
 const env = loadEnv();
 const logger = createLogger("ai-parser-service", env.LOG_LEVEL);
-const accessTokens = new AccessTokenService({
-    secret: env.JWT_ACCESS_SECRET,
-    issuer: env.JWT_ISSUER,
-    audience: env.JWT_AUDIENCE,
-    ttlSeconds: 900,
-});
+const app = createApp(createContainer(env, logger));
 
-const app = createApp({ accessTokens, logger, trustProxy: env.TRUST_PROXY });
 const server = app.listen(env.PORT, "127.0.0.1", () => {
-    logger.info(`AiParserService (squelette) démarré sur http://127.0.0.1:${env.PORT}`);
+    // Seul le NOM du fournisseur est journalisé (jamais l'URL complète ni la clé).
+    logger.info(`AiParserService démarré sur http://127.0.0.1:${env.PORT} (fournisseur LLM : ${env.LLM_PROVIDER})`);
 });
+// Une analyse peut attendre le LLM : le délai serveur doit couvrir LLM_TIMEOUT_MS.
+server.requestTimeout = env.LLM_TIMEOUT_MS + 15_000;
 
 const shutdown = () => server.close(() => process.exit(0));
 process.on("SIGINT", shutdown);
