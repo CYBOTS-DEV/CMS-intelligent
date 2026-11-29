@@ -1,0 +1,369 @@
+<!doctype html>
+<!--
+  PROTOTYPE JETABLE — NE PAS DÉPLOYER, NE PAS IMPORTER DANS L'APPLICATION.
+  Question : « À quoi doit ressembler la coquille du CMS (mois 1) ? »
+  Variante B retenue (« Tableau de bord moderne ») : référence visuelle de la coquille
+  implémentée dans apps/web (menu à DROITE, connexion, tableau de bord, toasts).
+  Écrans : ?screen=login|dashboard|content|ai|media|audit, rôles : ?role=admin|editor|user.
+  Les variantes A et C, écartées, ne sont plus conservées dans le dépôt.
+  Aucune dépendance, aucun réseau, aucune persistance. Toutes les données sont FICTIVES.
+  Les classes imitent l'esprit Tailwind/Shadcn (tokens, radius, focus ring) pour faciliter la transposition.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PROTOTYPE — Coquille CMS Intelligent</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow-x:clip}
+  body{font-family:system-ui,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.5;color:var(--fg);background:var(--bg)}
+  button,input,select{font:inherit;color:inherit}
+  a{color:inherit}
+  :focus-visible{outline:3px solid var(--ring);outline-offset:2px;border-radius:6px}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .skip{position:absolute;left:8px;top:-60px;z-index:100;background:var(--primary);color:var(--primary-fg);padding:8px 12px;border-radius:8px}
+  .skip:focus{top:8px}
+  .icon{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .btn{display:inline-flex;align-items:center;gap:8px;border:1px solid transparent;border-radius:var(--radius);padding:8px 14px;font-weight:600;cursor:pointer;background:var(--primary);color:var(--primary-fg)}
+  .btn:hover{filter:brightness(1.08)}
+  .btn.outline{background:transparent;border-color:var(--border);color:var(--fg)}
+  .btn[disabled]{opacity:.5;cursor:not-allowed}
+  .field{display:grid;gap:6px;margin-bottom:14px}
+  .field label{font-weight:600;font-size:14px}
+  .input{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--input-bg)}
+  .badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--muted);color:var(--muted-fg)}
+  .badge.soon{background:var(--soon-bg);color:var(--soon-fg);border:1px solid currentColor}
+  .badge.ok{background:#dcfce7;color:#14532d}
+  .fake{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;padding:3px 8px;border-radius:6px;background:#fef3c7;color:#78350f;border:1px dashed #b45309}
+  .future{border:1px dashed var(--soon-fg);background:var(--soon-bg);color:var(--soon-fg);padding:12px 14px;border-radius:var(--radius);margin:0 0 20px;font-weight:600}
+  .muted{color:var(--muted-fg)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--border)}
+  th{color:var(--muted-fg);font-weight:600}
+  .overlay{display:none}
+  .menu-btn{display:none}
+
+  /* Toasts */
+  .toasts{position:fixed;z-index:60;display:grid;gap:10px;width:min(380px,calc(100vw - 32px))}
+  .toast{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:10px;border:1px solid;background:#fff;box-shadow:0 10px 25px -5px rgba(0,0,0,.15);color:#0f172a}
+  .toast.success{border-color:#86efac;background:#f0fdf4}
+  .toast.success .icon{color:#15803d}
+  .toast.error{border-color:#fca5a5;background:#fef2f2}
+  .toast.error .icon{color:#b91c1c}
+  .toast p{margin:0;flex:1}
+  .toast strong{display:block}
+  .toast button{background:none;border:0;cursor:pointer;padding:2px;color:#475569}
+
+  /* Barre du prototype (ne fait PAS partie du design) */
+  .proto{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;background:#111;color:#fff;padding:6px 10px;border-radius:999px;box-shadow:0 8px 30px rgba(0,0,0,.45);font-size:13px;border:2px solid #facc15;max-width:calc(100vw - 16px)}
+  .proto button{background:#333;border:0;color:#fff;width:30px;height:30px;border-radius:999px;cursor:pointer}
+  .proto select{background:#222;color:#fff;border:1px solid #555;border-radius:6px;padding:2px 4px}
+  .proto .lbl{font-weight:700;min-width:190px;text-align:center}
+  .proto .tag{color:#facc15;font-weight:800}
+
+  /* ============ VARIANTE B — Tableau de bord moderne ============ */
+  .vB{--bg:#f4f5fb;--fg:#111827;--muted:#eef0f7;--muted-fg:#4b5563;--border:#e3e6f0;--primary:#4f46e5;--primary-fg:#fff;--ring:#818cf8;--radius:12px;--input-bg:#fff;--soon-bg:#eef2ff;--soon-fg:#3730a3}
+  .vB .shell{display:grid;grid-template-columns:1fr 96px;min-height:100vh}
+  .vB main{padding:28px 32px 96px}
+  .vB .topline{display:flex;align-items:center;gap:12px;margin-bottom:24px}
+  .vB .topline h1{margin:0;font-size:26px;letter-spacing:-.02em}
+  .vB .topline .user{margin-left:auto;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);padding:6px 12px 6px 6px;border-radius:999px;font-size:14px}
+  .vB .avatar{width:30px;height:30px;border-radius:999px;background:linear-gradient(135deg,#6366f1,#ec4899);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+  .vB aside{background:#0f172a;color:#cbd5e1;display:flex;flex-direction:column;align-items:center;padding:16px 8px;gap:6px;position:sticky;top:0;height:100vh}
+  .vB .logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;display:grid;place-items:center;font-weight:800;margin-bottom:14px}
+  .vB .nav{display:grid;gap:6px;width:100%}
+  .vB .nav a{display:grid;justify-items:center;gap:4px;padding:10px 4px;border-radius:12px;text-decoration:none;font-size:11px;text-align:center;position:relative;color:#cbd5e1}
+  .vB .nav a:hover{background:#1e293b;color:#fff}
+  .vB .nav a[aria-current=page]{background:#4f46e5;color:#fff}
+  .vB .nav a .dot{position:absolute;top:6px;right:10px;width:7px;height:7px;border-radius:9px;background:#fbbf24}
+  .vB .nav .icon{width:22px;height:22px}
+  .vB .rail-foot{margin-top:auto}
+  .vB .hero{background:linear-gradient(120deg,#4f46e5,#7c3aed 60%,#be185d);color:#fff;border-radius:18px;padding:24px 28px;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+  .vB .hero h2{margin:0 0 4px;font-size:20px}
+  .vB .hero p{margin:0;opacity:.92}
+  .vB .hero .btn{background:#fff;color:#3730a3;margin-left:auto}
+  .vB .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:20px}
+  .vB .kpi{background:#fff;border:1px solid var(--border);border-radius:16px;padding:18px}
+  .vB .kpi b{display:block;font-size:28px;letter-spacing:-.02em}
+  .vB .bars{display:flex;align-items:flex-end;gap:4px;height:36px;margin-top:10px}
+  .vB .bars i{flex:1;background:#c7d2fe;border-radius:3px}
+  .vB .grid2{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px}
+  .vB .card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:20px}
+  .vB .card h3{margin:0 0 12px;font-size:16px}
+  .vB .timeline{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+  .vB .timeline li{display:flex;gap:12px}
+  .vB .timeline .pt{width:10px;height:10px;border-radius:9px;background:#6366f1;margin-top:7px;flex:none}
+  .vB .login{min-height:100vh;display:grid;grid-template-columns:1fr 1fr}
+  .vB .login form{align-self:center;justify-self:center;width:min(380px,90%)}
+  .vB .login .side{background:linear-gradient(140deg,#312e81,#6d28d9 55%,#be185d);color:#fff;padding:48px;display:flex;flex-direction:column;justify-content:flex-end}
+  .vB .toasts{bottom:80px;left:24px}
+  .vB .toast{border-left-width:5px}
+
+  /* ============ Responsive : le menu reste à droite, en tiroir ============ */
+  @media (max-width: 900px){
+    .vB .shell{grid-template-columns:1fr}
+    .menu-btn{display:inline-flex}
+    .shell aside{position:fixed;top:0;right:0;height:100vh;width:min(300px,85vw);z-index:50;transform:translateX(100%);transition:transform .2s;box-shadow:-10px 0 30px rgba(0,0,0,.2);overflow:auto;visibility:hidden}
+    .vB .shell aside{width:min(120px,40vw)}
+    .shell.open aside{transform:none;visibility:visible}
+    .shell.open .overlay{display:block;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:40;border:0}
+    .vB .kpis{grid-template-columns:1fr 1fr}
+    .vB .grid2{grid-template-columns:1fr}
+    .vB .login{grid-template-columns:1fr}
+    .vB .login .side{display:none}
+    main{padding:20px 16px 130px !important}
+    .vB .topline .user{display:none}
+  }
+  @media (max-width: 600px){
+    .proto{border-radius:14px;font-size:12px;gap:4px;padding:4px 8px;bottom:8px}
+    .proto .lbl{min-width:0}
+    .proto label{font-size:0}
+    .proto select{font-size:12px}
+  }
+  main{min-width:0}
+  @media (prefers-reduced-motion: reduce){*{transition:none !important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toasts" class="toasts"></div>
+<div class="proto" id="proto" role="group" aria-label="Commandes du prototype (hors design)"></div>
+
+<script>
+const VARIANTS = { B: 'Tableau de bord moderne' };
+const KEYS = Object.keys(VARIANTS);
+const ROLES = { admin: 'Administrateur', editor: 'Éditeur', user: 'Utilisateur' };
+const NAV = [
+  { id: 'dashboard', label: 'Tableau de bord', icon: 'home', group: 'Travail' },
+  { id: 'content', label: 'Contenus', icon: 'file', group: 'Travail', future: true },
+  { id: 'ai', label: 'Analyse IA', icon: 'spark', group: 'Travail', future: true },
+  { id: 'media', label: 'Médias', icon: 'image', group: 'Travail', future: true },
+  { id: 'audit', label: "Journal d'audit", icon: 'list', group: 'Gouvernance', future: true },
+];
+const SCREENS = ['login', ...NAV.map(n => n.id)];
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h6"/>',
+  spark: '<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M19 15l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  logout: '<path d="M9 21H5V3h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+};
+const icon = n => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+
+const params = new URLSearchParams(location.search);
+const state = {
+  variant: KEYS.includes(params.get('variant')) ? params.get('variant') : 'B',
+  screen: SCREENS.includes(params.get('screen')) ? params.get('screen') : 'dashboard',
+  role: ROLES[params.get('role')] ? params.get('role') : 'admin',
+  menuOpen: params.get('menu') === 'open',
+  toasts: [],
+};
+
+function syncUrl() {
+  const p = new URLSearchParams({ variant: state.variant, screen: state.screen, role: state.role });
+  try { history.replaceState(null, '', '?' + p); } catch (_) { /* certains navigateurs refusent en file:// */ }
+}
+
+/* ---------- Corps de page partagés (le contenu est le même, la mise en page change) ---------- */
+const FAKE = '<span class="fake">Données fictives — démonstration</span>';
+const futureBanner = label =>
+  `<p class="future" role="note">Aperçu non fonctionnel — « ${label} » est prévu pour un mois ultérieur du projet. Rien n'est enregistré.</p>`;
+
+function futureBody(id) {
+  const item = NAV.find(n => n.id === id);
+  const head = futureBanner(item.label);
+  if (id === 'content') return head + `
+    <p>${FAKE}</p>
+    <p class="muted">Exemple de formulaire généré à partir du JSON Schema d'une section.</p>
+    <form aria-label="Exemple de formulaire dynamique (désactivé)">
+      <fieldset disabled style="border:1px solid var(--border);border-radius:var(--radius);padding:16px;max-width:560px">
+        <legend>Section « Hero » — version 3 (fictif)</legend>
+        <div class="field"><label for="f1">Titre</label><input id="f1" class="input" value="Titre d'exemple"></div>
+        <div class="field"><label for="f2">Sous-titre</label><input id="f2" class="input" value="Texte d'exemple"></div>
+        <div class="field"><label for="f3">Libellé du bouton</label><input id="f3" class="input" value="En savoir plus"></div>
+        <button class="btn" type="button">Enregistrer une nouvelle version</button>
+      </fieldset>
+    </form>`;
+  if (id === 'ai') return head + `
+    <p>${FAKE}</p>
+    <div class="field" style="max-width:560px"><label for="u">URL ou dépôt du site Lovable</label><input id="u" class="input" disabled placeholder="https://exemple.invalid"></div>
+    <button class="btn" disabled>Lancer l'analyse</button>
+    <table style="margin-top:20px"><caption class="sr-only">Champs détectés (fictifs)</caption>
+      <thead><tr><th>Section</th><th>Champ détecté</th><th>Type proposé</th></tr></thead>
+      <tbody><tr><td>Hero</td><td>title</td><td>string</td></tr><tr><td>Hero</td><td>image</td><td>media</td></tr><tr><td>FAQ</td><td>items[]</td><td>array</td></tr></tbody></table>`;
+  if (id === 'media') return head + `
+    <p>${FAKE}</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px">
+      ${[1,2,3,4,5,6].map(i => `<div style="aspect-ratio:4/3;border:1px dashed var(--border);border-radius:var(--radius);display:grid;place-items:center;background:var(--muted)" class="muted">image-${i}.jpg</div>`).join('')}
+    </div>`;
+  return head + `
+    <p>${FAKE}</p>
+    <table><caption class="sr-only">Journal d'audit (fictif)</caption>
+      <thead><tr><th>Date</th><th>Utilisateur</th><th>Action</th><th>Cible</th></tr></thead>
+      <tbody>
+        <tr><td>JJ/MM/AAAA 10:12</td><td>editeur.demo</td><td>Mise à jour</td><td>Section Hero (v2 → v3)</td></tr>
+        <tr><td>JJ/MM/AAAA 09:40</td><td>editeur.demo</td><td>Création</td><td>Page « Exemple »</td></tr>
+        <tr><td>JJ/MM/AAAA 08:05</td><td>admin.demo</td><td>Connexion</td><td>—</td></tr>
+      </tbody></table>`;
+}
+
+const pageTitle = () => (NAV.find(n => n.id === state.screen) || {}).label || '';
+const initials = () => ({ admin: 'AD', editor: 'ÉD', user: 'UT' })[state.role];
+
+function navItems(variant, filter = () => true) {
+  return NAV.filter(filter).map(n => {
+    const current = n.id === state.screen ? 'aria-current="page"' : '';
+    const soon = n.future ? (variant === 'B'
+      ? '<span class="dot" aria-hidden="true"></span><span class="sr-only">(à venir)</span>'
+      : '<span class="badge soon">À venir</span>') : '';
+    return `<li><a href="#" data-go="${n.id}" ${current}>${icon(n.icon)}<span>${n.label}</span>${soon}</a></li>`;
+  }).join('');
+}
+
+const menuButton = () => `<button class="btn outline menu-btn" data-action="menu" aria-controls="mainnav" aria-expanded="${state.menuOpen}">${icon('menu')}<span>Menu</span></button>`;
+const overlay = `<button class="overlay" data-action="menu-close" aria-label="Fermer le menu" tabindex="-1"></button>`;
+const toastDemo = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+  <button class="btn outline" data-toast="success">Exemple de toast de succès</button>
+  <button class="btn outline" data-toast="error">Exemple de toast d'erreur</button></div>`;
+const loginFields = `
+  <div class="field"><label for="email">Adresse e-mail</label><input class="input" id="email" type="email" autocomplete="username" required></div>
+  <div class="field"><label for="pw">Mot de passe</label><input class="input" id="pw" type="password" autocomplete="current-password" required></div>`;
+const loginHint = '<p class="muted" style="font-size:13px;margin:14px 0 0">Prototype : saisie quelconque = succès, champ vide = erreur.</p>';
+
+/* ---------- Variante B : tableau de bord moderne ---------- */
+const bars = arr => `<div class="bars" aria-hidden="true">${arr.map(h => `<i style="height:${h}%"></i>`).join('')}</div>`;
+const B = {
+  login: () => `
+    <main class="login" id="main">
+      <form data-form="login" novalidate aria-labelledby="lt">
+        <div class="logo" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;display:grid;place-items:center;font-weight:800;margin-bottom:20px" aria-hidden="true">CI</div>
+        <h1 id="lt" style="font-size:28px;margin:0 0 6px;letter-spacing:-.02em">Bon retour</h1>
+        <p class="muted" style="margin:0 0 24px">Connectez-vous à CMS Intelligent.</p>
+        ${loginFields}
+        <button class="btn" style="width:100%;justify-content:center;padding:12px" type="submit">Se connecter</button>
+        ${loginHint}
+      </form>
+      <div class="side" aria-hidden="true"><h2 style="font-size:30px;margin:0 0 8px">Vos sites Lovable,<br>éditables sans code.</h2>
+        <p style="opacity:.9;margin:0">Illustration — l'analyse des sites est prévue pour les mois suivants.</p></div>
+    </main>`,
+  dashboard: () => `
+    <div class="hero"><div><h2>Bienvenue sur CMS Intelligent</h2><p>Le module d'analyse IA de vos sites arrive dans une prochaine étape.</p></div>
+      <button class="btn" data-go="ai">Voir l'aperçu</button></div>
+    <p style="margin:18px 0 0">${FAKE}</p>
+    <div class="kpis">
+      <div class="kpi"><span class="muted">Pages</span><b>12</b>${bars([30,45,40,60,55,70,80])}</div>
+      <div class="kpi"><span class="muted">Sections</span><b>48</b>${bars([50,40,60,65,60,75,72])}</div>
+      <div class="kpi"><span class="muted">Brouillons</span><b>3</b>${bars([20,35,25,30,15,25,20])}</div>
+      <div class="kpi"><span class="muted">Versions</span><b>97</b>${bars([40,50,55,62,70,78,90])}</div>
+    </div>
+    <div class="grid2">
+      <section class="card" aria-labelledby="act"><h3 id="act">Activité récente <span class="fake">fictive</span></h3>
+        <ul class="timeline">
+          <li><span class="pt"></span><div><b>editeur.demo</b> a modifié la section Hero<br><span class="muted">il y a X min</span></div></li>
+          <li><span class="pt"></span><div><b>admin.demo</b> a créé un compte éditeur<br><span class="muted">il y a X h</span></div></li>
+          <li><span class="pt"></span><div><b>utilisateur.demo</b> s'est connecté<br><span class="muted">il y a X h</span></div></li>
+        </ul></section>
+      <section class="card" aria-labelledby="nt"><h3 id="nt">Notifications</h3><p class="muted" style="margin:0">Tester les toasts :</p>${toastDemo}</section>
+    </div>`,
+  shell: body => `
+    <a class="skip" href="#main">Aller au contenu</a>
+    <div class="shell ${state.menuOpen ? 'open' : ''}">
+      <main id="main" tabindex="-1">
+        <div class="topline"><h1>${pageTitle()}</h1>
+          <div class="user"><span class="avatar" aria-hidden="true">${initials()}</span><span>Utilisateur démo · <b>${ROLES[state.role]}</b></span></div>
+          ${menuButton()}</div>
+        ${body}
+      </main>
+      ${overlay}
+      <aside id="mainnav" aria-label="Menu principal">
+        <div class="logo" aria-hidden="true">CI</div>
+        <nav aria-label="Menu principal" style="width:100%"><ul class="nav" style="list-style:none;margin:0;padding:0">${navItems('B')}</ul></nav>
+        <div class="rail-foot nav" style="width:100%"><a href="#" data-go="login">${icon('logout')}<span>Quitter</span></a></div>
+      </aside>
+    </div>`,
+};
+
+const V = { B };
+
+/* ---------- Rendu ---------- */
+function render() {
+  const v = V[state.variant];
+  document.body.className = 'v' + state.variant;
+  document.getElementById('toasts').className = 'toasts v' + state.variant;
+  const app = document.getElementById('app');
+  app.innerHTML = state.screen === 'login'
+    ? v.login()
+    : v.shell(state.screen === 'dashboard' ? v.dashboard() : futureBody(state.screen));
+  document.title = `PROTOTYPE ${state.variant} — ${state.screen === 'login' ? 'Connexion' : pageTitle()}`;
+  renderToasts();
+  renderProto();
+  syncUrl();
+}
+
+function renderToasts() {
+  document.getElementById('toasts').innerHTML = state.toasts.map(t => `
+    <div class="toast ${t.type}" role="${t.type === 'error' ? 'alert' : 'status'}">
+      ${icon(t.type === 'error' ? 'alert' : 'check')}
+      <p><strong>${t.type === 'error' ? 'Erreur' : 'Succès'}</strong>${t.msg}</p>
+      <button data-dismiss="${t.id}" aria-label="Fermer la notification">${icon('x')}</button>
+    </div>`).join('');
+}
+let toastSeq = 0;
+function toast(type, msg) {
+  const id = ++toastSeq;
+  state.toasts = [...state.toasts.slice(-2), { id, type, msg }];
+  renderToasts();
+  setTimeout(() => { state.toasts = state.toasts.filter(t => t.id !== id); renderToasts(); }, type === 'error' ? 8000 : 5000);
+}
+
+function renderProto() {
+  document.getElementById('proto').innerHTML = `
+    <span class="tag">PROTOTYPE</span>
+    <span class="lbl">${state.variant} · ${VARIANTS[state.variant]}</span>
+    <label>Écran <select data-sel="screen">${SCREENS.map(s => `<option ${s === state.screen ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+    <label>Rôle <select data-sel="role">${Object.keys(ROLES).map(r => `<option ${r === state.role ? 'selected' : ''}>${r}</option>`).join('')}</select></label>`;
+}
+
+function go(screen) { state.screen = screen; state.menuOpen = false; render(); document.getElementById('main')?.focus(); }
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-go],[data-toast],[data-dismiss],[data-action]');
+  if (!t) return;
+  if (t.dataset.go) { e.preventDefault(); if (t.dataset.go === 'login') toast('success', ' Vous êtes déconnecté (simulation).'); go(t.dataset.go); }
+  else if (t.dataset.toast === 'success') toast('success', ' La page a été enregistrée (simulation).');
+  else if (t.dataset.toast === 'error') toast('error', " L'enregistrement a échoué. Réessayez (simulation).");
+  else if (t.dataset.dismiss) { state.toasts = state.toasts.filter(x => x.id !== +t.dataset.dismiss); renderToasts(); }
+  else if (t.dataset.action === 'menu') { state.menuOpen = !state.menuOpen; render(); if (state.menuOpen) document.querySelector('#mainnav a')?.focus(); }
+  else if (t.dataset.action === 'menu-close') { state.menuOpen = false; render(); }
+});
+document.addEventListener('change', e => {
+  if (e.target.dataset.sel) { state[e.target.dataset.sel] = e.target.value; render(); }
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  const email = document.getElementById('email'), pw = document.getElementById('pw');
+  if (!email.value.trim() || !pw.value) {
+    toast('error', ' Adresse e-mail et mot de passe sont obligatoires.');
+    (email.value.trim() ? pw : email).focus();
+    return;
+  }
+  toast('success', ' Connexion réussie (simulation).'); go('dashboard');
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && state.menuOpen) { state.menuOpen = false; render(); document.querySelector('.menu-btn')?.focus(); return; }
+  if (document.activeElement?.matches('input,textarea,select,[contenteditable]')) return;
+});
+render();
+if (params.get('toasts') === 'demo') {
+  toast('success', ' La page a été enregistrée (simulation).');
+  toast('error', " L'enregistrement a échoué. Réessayez (simulation).");
+}
+</script>
+</body>
+</html>

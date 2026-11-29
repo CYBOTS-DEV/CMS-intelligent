@@ -4,15 +4,19 @@ node_modules/
 # Build
 dist/
 build/
+coverage/
+*.tsbuildinfo
 
-# Environment variables
+# Environment variables (never commit real secrets)
 .env
 .env.*
 !.env.example
 
-# IDE
+# IDE (personal settings)
 .idea/
 *.iml
+.vscode/*
+!.vscode/extensions.json
 
 # OS
 .DS_Store
@@ -20,3 +24,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Données locales (MongoDB de développement : pnpm db:dev)
+.data/
