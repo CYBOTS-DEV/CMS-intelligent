@@ -1,14 +1,12 @@
 {
-  "name": "CMS-intelligent",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+  "name": "cms-intelligent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CMS headless intelligent pour sites générés (notamment avec Lovable) - monorepo pnpm",
+  "type": "module",
+  "engines": {
+    "node": "^22.22.0 || ^24.0.0 || >=26.0.0"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
@@ -17,5 +15,26 @@
     }
   },
   "packageManager": "pnpm@12.5.1",
-  "type": "module"
+  "scripts": {
+    "postinstall": "pnpm --filter @cms-intelligent/shared run build",
+    "dev": "pnpm -r --parallel --filter @cms-intelligent/shared --filter \"./services/*\" --filter web run dev",
+    "dev:web": "pnpm --filter web run dev",
+    "dev:services": "pnpm -r --parallel --filter @cms-intelligent/shared --filter \"./services/*\" run dev",
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "pnpm -r run lint",
+    "test": "pnpm -r run test",
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
+    "seed:admin": "pnpm --filter @cms-intelligent/auth-service run seed:admin",
+    "db:dev": "pnpm --filter @cms-intelligent/auth-service run db:dev",
+    "setup:env": "node scripts/setup-env.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.14.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0"
+  },
+  "license": "UNLICENSED"
 }

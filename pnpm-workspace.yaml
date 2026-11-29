@@ -1,3 +1,16 @@
 packages:
-    - 'packages/*'
-    - 'apps/*'
+  - 'apps/*'
+  - 'packages/*'
+  - 'services/*'
+
+# Exigence du cahier des charges : Vite 7 partout (y compris celui utilisé par Vitest).
+overrides:
+  vite: ^7.3.8
+
+# Scripts d'installation autorisés (pnpm les bloque par défaut).
+allowBuilds:
+  esbuild: true
+  mongodb-memory-server: false
+
+minimumReleaseAgeExclude:
+  - lucide-react@1.84.0
