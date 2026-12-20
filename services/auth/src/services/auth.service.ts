@@ -63,10 +63,21 @@ export class AuthService {
      * Amorçage du premier administrateur : refusé dès qu'un administrateur existe.
      */
     async bootstrapAdmin(input: RegisterInput): Promise<PublicUser> {
-        if ((await this.deps.users.countByRole("admin")) > 0) {
+        if (await this.deps.users.existsByEmail(input.email)) {
+            throw new ConflictError("Cette adresse e-mail est déjà utilisée.", "EMAIL_ALREADY_USED");
+        }
+        const passwordHash = await this.deps.hasher.hash(input.password);
+        const user = await this.deps.users.createInitialAdmin({
+            name: input.name,
+            email: input.email,
+            passwordHash,
+            role: "admin",
+        });
+        if (!user) {
             throw new ConflictError("Un administrateur existe déjà.", "ADMIN_ALREADY_EXISTS");
         }
-        return this.createAccount({ ...input, role: "admin" });
+        this.deps.logger.info("Compte créé", { userId: user.id, role: user.role });
+        return toPublicUser(user);
     }
 
     async login(input: LoginInput, meta: ClientMeta = {}): Promise<Session> {

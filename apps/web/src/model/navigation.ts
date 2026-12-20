@@ -21,8 +21,8 @@ export const NAV_ITEMS: NavItem[] = [
         to: "/contenus",
         label: "Contenus",
         icon: "content",
-        available: false,
-        plannedFor: "Mois suivants",
+        available: true,
+        roles: ["admin", "editor"],
         description: "Formulaires générés à partir du JSON Schema, CRUD et versioning des contenus.",
     },
     {
@@ -45,9 +45,8 @@ export const NAV_ITEMS: NavItem[] = [
         to: "/audit",
         label: "Journal d'audit",
         icon: "audit",
-        available: false,
+        available: true,
         roles: ["admin"],
-        plannedFor: "Mois suivants",
         description: "Historique des modifications effectuées dans le CMS.",
     },
     {

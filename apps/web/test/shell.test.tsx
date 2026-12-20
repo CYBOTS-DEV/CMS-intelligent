@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { ADMIN, EDITOR, FakeAuthModel, FakeHealthModel, renderApp } from "./helpers";
+import { ADMIN, EDITOR, FakeAuditModel, FakeAuthModel, FakeHealthModel, renderApp } from "./helpers";
 
 describe("Coquille de l'application", () => {
     it("redirige vers la connexion sans session", async () => {
@@ -29,16 +29,41 @@ describe("Coquille de l'application", () => {
         expect(within(nav).queryByRole("link", { name: /Journal d'audit/ })).not.toBeInTheDocument();
     });
 
-    it("identifie clairement les pages non développées, sans données", async () => {
+    it("ouvre la liste des contenus", async () => {
         renderApp("/contenus", { auth: new FakeAuthModel(ADMIN) });
         expect(await screen.findByRole("heading", { name: "Contenus" })).toBeInTheDocument();
-        expect(screen.getByText(/Fonctionnalité prévue/)).toBeInTheDocument();
-        expect(screen.getByText(/aucune donnée n'y est affichée/)).toBeInTheDocument();
+        expect(await screen.findByRole("heading", { name: "Aucun contenu" })).toBeInTheDocument();
     });
 
     it("refuse l'accès d'interface à une page réservée à un autre rôle", async () => {
         renderApp("/audit", { auth: new FakeAuthModel(EDITOR) });
         expect(await screen.findByRole("heading", { name: "Page introuvable" })).toBeInTheDocument();
+    });
+
+    it("permet à un administrateur de consulter le journal d'audit", async () => {
+        renderApp("/audit", { auth: new FakeAuthModel(ADMIN) });
+        expect(await screen.findByRole("heading", { name: "Journal d’audit" })).toBeInTheDocument();
+        expect(await screen.findByText("Aucun événement enregistré.")).toBeInTheDocument();
+    });
+
+    it("affiche les détails des événements du journal", async () => {
+        const audit = new FakeAuditModel();
+        audit.result = {
+            events: [{
+                id: "event-1",
+                actorId: "editor-1",
+                actorRole: "editor",
+                action: "content.updated",
+                targetType: "content",
+                targetId: "content-1",
+                occurredAt: "2025-01-01T12:00:00.000Z",
+            }],
+            pagination: { page: 1, limit: 25, total: 1, pages: 1 },
+        };
+        renderApp("/audit", { auth: new FakeAuthModel(ADMIN), audit });
+        expect(await screen.findByText("Contenu modifié")).toBeInTheDocument();
+        expect(screen.getByText("editor-1 (editor)")).toBeInTheDocument();
+        expect(screen.getByText("content-1")).toBeInTheDocument();
     });
 
     it("affiche l'état réel des services renvoyé par la gateway", async () => {

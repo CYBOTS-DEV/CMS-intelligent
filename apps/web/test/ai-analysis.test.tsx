@@ -51,6 +51,26 @@ describe("Page Analyse IA", () => {
         expect(container.querySelector("img")).toBeNull();
     });
 
+    it("n'interprète pas les balises hostiles provenant des résultats", async () => {
+        const user = userEvent.setup();
+        const hostileLabel = '<img src=x onerror="alert(1)">';
+        const hostileValue = "<script>alert(1)</script>";
+        const result = structuredClone(SAMPLE_RESULT);
+        result.sections[0]!.fields[0]!.label = hostileLabel;
+        result.defaults.hero!.title = hostileValue;
+        const { container } = renderApp("/analyse-ia", {
+            auth: new FakeAuthModel(ADMIN),
+            aiParser: new FakeAiParserModel(result),
+        });
+
+        await user.type(await screen.findByLabelText("HTML à analyser"), "<p>x</p>");
+        await user.click(screen.getByRole("button", { name: "Analyser" }));
+
+        expect(await screen.findByText(hostileLabel)).toBeInTheDocument();
+        expect(screen.getByText(`Valeur détectée : ${hostileValue}`)).toBeInTheDocument();
+        expect(container.querySelector("img, script")).toBeNull();
+    });
+
     it("signale une analyse partielle et liste les avertissements", async () => {
         const user = userEvent.setup();
         const aiParser = new FakeAiParserModel({

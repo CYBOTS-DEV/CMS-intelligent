@@ -72,6 +72,12 @@ describe("API Gateway", () => {
         expect(res.headers["set-cookie"]?.[0]).toMatch(/^cms_refresh=/);
     });
 
+    it("relaie /api/admin vers AuthService sans modifier le chemin", async () => {
+        const res = await request(gateway()).get("/api/admin");
+        expect(res.status).toBe(200);
+        expect(res.body.path).toBe("/api/admin");
+    });
+
     it("ne relaie pas un préfixe voisin (ex. /api/authx)", async () => {
         const res = await request(gateway()).get("/api/authx/login");
         expect(res.status).toBe(404);
@@ -108,6 +114,26 @@ describe("API Gateway", () => {
         expect(ok.headers["access-control-allow-credentials"]).toBe("true");
         const ko = await request(gateway()).options("/api/auth/login").set("Origin", "https://evil.example").set("Access-Control-Request-Method", "POST");
         expect(ko.headers["access-control-allow-origin"]).toBeUndefined();
+    });
+
+    it("autorise les lectures publiques cross-origin avec une clé API, sans credentials", async () => {
+        const origin = "https://consumer.example";
+        const response = await request(gateway())
+            .options("/api/content/public/v1/contents")
+            .set("Origin", origin)
+            .set("Access-Control-Request-Method", "GET")
+            .set("Access-Control-Request-Headers", "x-api-key");
+        expect(response.status).toBe(204);
+        expect(response.headers["access-control-allow-origin"]).toBe(origin);
+        expect(response.headers["access-control-allow-methods"]).toBe("GET, OPTIONS");
+        expect(response.headers["access-control-allow-headers"]).toBe("Accept, X-API-Key");
+        expect(response.headers["access-control-allow-credentials"]).toBeUndefined();
+
+        const denied = await request(gateway())
+            .options("/api/content/public/v1/contents")
+            .set("Origin", origin)
+            .set("Access-Control-Request-Method", "DELETE");
+        expect(denied.headers["access-control-allow-origin"]).toBeUndefined();
     });
 
     it("applique les en-têtes de sécurité et une limitation globale du débit", async () => {

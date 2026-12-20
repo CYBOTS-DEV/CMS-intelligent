@@ -30,6 +30,11 @@ export class InMemoryUserRepository implements UserRepository {
         return strip(user);
     }
 
+    async createInitialAdmin(input: NewUser): Promise<User | null> {
+        if ([...this.users.values()].some((user) => user.role === "admin")) return null;
+        return this.create({ ...input, role: "admin" });
+    }
+
     async list(): Promise<User[]> {
         return [...this.users.values()].map(strip);
     }

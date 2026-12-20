@@ -36,6 +36,20 @@ describe("ApiClient", () => {
         expect(header(calls[1], CSRF_HEADER)).toBe("frais");
     });
 
+    it("envoie un corps binaire sans le sérialiser en JSON", async () => {
+        const { api, calls } = client(() => json(201, { ok: true }), "csrf");
+        const image = new Blob(["image-bytes"], { type: "image/png" });
+        await api.request("/content/media", {
+            method: "POST",
+            rawBody: image,
+            contentType: image.type,
+        });
+
+        expect(calls[0]?.init.body).toBe(image);
+        expect(header(calls[0], "Content-Type")).toBe("image/png");
+        expect(header(calls[0], CSRF_HEADER)).toBe("csrf");
+    });
+
     it("renouvelle le JWT d'accès sur 401 puis rejoue la requête une seule fois", async () => {
         const { api, calls } = client((c) => {
             if (c.url.endsWith("/auth/refresh")) return json(200, { accessToken: "nouveau" });

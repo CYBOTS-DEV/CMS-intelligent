@@ -117,6 +117,30 @@ describe("AuthService HTTP — connexion et sessions", () => {
         expect(me.body.user.email).toBe("user@example.test");
     });
 
+    it("/api/admin accepte un JWT admin et ne renvoie aucune donnée de mot de passe", async () => {
+        const { app, seedUser } = buildTestApp();
+        await seedUser("admin");
+        const { res: loginRes } = await login(app, "admin@example.test");
+        const admin = await request(app)
+            .get("/api/admin")
+            .set("Authorization", `Bearer ${loginRes.body.accessToken}`);
+
+        expect(admin.status).toBe(200);
+        expect(admin.body.user).toMatchObject({ email: "admin@example.test", role: "admin" });
+        expect(JSON.stringify(admin.body)).not.toMatch(/password|hashed:/i);
+    });
+
+    it("/api/admin refuse un utilisateur sans rôle administrateur", async () => {
+        const { app, seedUser } = buildTestApp();
+        await seedUser("user");
+        const { res: loginRes } = await login(app, "user@example.test");
+        const denied = await request(app)
+            .get("/api/admin")
+            .set("Authorization", `Bearer ${loginRes.body.accessToken}`);
+
+        expect(denied.status).toBe(403);
+    });
+
     it("/me refuse un compte désactivé même avec un JWT encore valide", async () => {
         const { app, seedUser, users } = buildTestApp();
         const user = await seedUser("user");

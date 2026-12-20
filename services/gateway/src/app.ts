@@ -29,6 +29,24 @@ export function createGateway(deps: GatewayDeps): Express {
 
     app.use(requestId());
     app.use(helmet());
+    app.use((req, res, next) => {
+        const externalRead = req.path.startsWith("/api/content/public/v1/");
+        if (!externalRead) return next();
+
+        if (req.method === "OPTIONS" && req.get("access-control-request-method") !== "GET") return next();
+        const origin = req.get("origin");
+        if (origin && origin !== "null") {
+            res.setHeader("Access-Control-Allow-Origin", origin);
+            res.vary("Origin");
+        }
+        if (req.method === "OPTIONS") {
+            res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+            res.setHeader("Access-Control-Allow-Headers", "Accept, X-API-Key");
+            res.setHeader("Access-Control-Max-Age", "600");
+            return res.status(204).end();
+        }
+        next();
+    });
     app.use(
         cors({
             origin: (origin, callback) => callback(null, !origin || deps.allowedOrigins.includes(origin)),
@@ -56,7 +74,8 @@ export function createGateway(deps: GatewayDeps): Express {
         app.use(
             createProxyMiddleware({
                 target: route.target,
-                pathFilter: (path) => path === route.prefix || path.startsWith(`${route.prefix}/`),
+                pathFilter: (path) =>
+                    [route.prefix, ...(route.aliases ?? [])].some((prefix) => path === prefix || path.startsWith(`${prefix}/`)),
                 xfwd: true,
                 // Seul le délai côté service est borné : à expiration, la réponse est un 502 JSON
                 // (l'option `timeout` couperait la socket du client sans réponse).

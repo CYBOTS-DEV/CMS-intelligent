@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { SectionKind } from "../domain/contract.js";
 import { LIMITS } from "../domain/limits.js";
 import { SAFE_URL_PATTERN } from "../domain/safe-url.js";
+import { SAFE_IMAGE_URL_PATTERN } from "@cms-intelligent/shared";
 import type { ResolvedField } from "../validation/analysis-resolver.js";
 
 /** Métadonnées publiées dans le JSON Schema (mots-clés d'annotation « x-cms-* » déclarés à Ajv). */
@@ -16,6 +17,7 @@ export interface CmsSchemaMeta {
 export type CmsRegistry = z.core.$ZodRegistry<CmsSchemaMeta>;
 
 const urlSchema = () => z.string().min(1).max(LIMITS.urlMaxLength).regex(SAFE_URL_PATTERN);
+const imageUrlSchema = () => z.string().min(1).max(LIMITS.urlMaxLength).regex(SAFE_IMAGE_URL_PATTERN);
 
 /**
  * Factory : construit le type Zod correspondant à chaque type de champ détecté.
@@ -34,7 +36,7 @@ export class FieldSchemaFactory {
             case "url":
                 return meta(urlSchema());
             case "image":
-                return meta(z.object({ src: urlSchema(), alt: z.string().max(LIMITS.altMaxLength) }).strict());
+                return meta(z.object({ src: imageUrlSchema(), alt: z.string().max(LIMITS.altMaxLength) }).strict());
             case "list": {
                 const shape: Record<string, z.ZodType> = {};
                 for (const itemField of field.itemFields) shape[itemField.id] = this.create({ ...itemField, value: "" });

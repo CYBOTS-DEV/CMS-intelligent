@@ -10,6 +10,7 @@ export interface UserRepository {
     existsByEmail(email: string): Promise<boolean>;
     countByRole(role: Role): Promise<number>;
     create(user: NewUser): Promise<User>;
+    createInitialAdmin(user: NewUser): Promise<User | null>;
     list(): Promise<User[]>;
 }
 

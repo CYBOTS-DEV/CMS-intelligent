@@ -5,3 +5,4 @@ export * from "./auth.js";
 export * from "./csrf.js";
 export * from "./config.js";
 export * from "./health.js";
+export * from "./json-schema.js";

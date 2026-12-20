@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { JSON_SCHEMA_DIALECT } from "@cms-intelligent/shared";
 import { LIMITS } from "./limits.js";
 
 /**
@@ -135,7 +136,7 @@ export const WarningSchema = z
     })
     .strict();
 
-export const JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
+export { JSON_SCHEMA_DIALECT };
 
 export const ParseResultSchema = z
     .object({

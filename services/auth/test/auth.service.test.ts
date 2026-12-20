@@ -2,17 +2,18 @@ import { describe, expect, it } from "vitest";
 import { AccessTokenService, silentLogger } from "@cms-intelligent/shared";
 import { InMemoryRefreshTokenRepository, InMemoryUserRepository } from "../src/repositories/memory/in-memory.repositories.js";
 import { AuthService } from "../src/services/auth.service.js";
+import { BcryptPasswordHasher, type PasswordHasher } from "../src/services/password-hasher.js";
 import { hashRefreshToken } from "../src/services/refresh-token.js";
 import { fakeHasher, PASSWORD } from "./helpers.js";
 
-const build = () => {
+const build = (hasher: PasswordHasher = fakeHasher) => {
     let now = new Date("2026-01-01T00:00:00Z");
     const users = new InMemoryUserRepository();
     const refreshTokens = new InMemoryRefreshTokenRepository();
     const auth = new AuthService({
         users,
         refreshTokens,
-        hasher: fakeHasher,
+        hasher,
         accessTokens: new AccessTokenService({ secret: "s".repeat(40), issuer: "i", audience: "a", ttlSeconds: 900 }),
         refreshTokenTtlMs: 60_000,
         logger: silentLogger,
@@ -30,6 +31,31 @@ describe("AuthService (unitaire)", () => {
         await expect(auth.bootstrapAdmin({ ...admin, email: "autre@example.test" })).rejects.toMatchObject({
             code: "ADMIN_ALREADY_EXISTS",
         });
+    });
+
+    it("ne crée qu'un administrateur lorsque plusieurs amorçages concurrents sont lancés", async () => {
+        const { auth, users } = build();
+        const results = await Promise.allSettled([
+            auth.bootstrapAdmin(admin),
+            auth.bootstrapAdmin({ ...admin, email: "second-admin@example.test" }),
+        ]);
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+        expect(await users.countByRole("admin")).toBe(1);
+    });
+
+    it("stocke un hash bcrypt pour l'administrateur et ne l'expose pas", async () => {
+        const hasher = new BcryptPasswordHasher();
+        const { auth, users } = build(hasher);
+        const created = await auth.bootstrapAdmin(admin);
+        const stored = await users.findByEmailWithPassword(admin.email);
+
+        expect(stored?.passwordHash).not.toBe(admin.password);
+        expect(stored?.passwordHash).toMatch(/^\$2[aby]\$/);
+        expect(await hasher.verify(admin.password, stored!.passwordHash)).toBe(true);
+        expect(created).not.toHaveProperty("password");
+        expect(created).not.toHaveProperty("passwordHash");
     });
 
     it("ne stocke que l'empreinte du refresh token", async () => {

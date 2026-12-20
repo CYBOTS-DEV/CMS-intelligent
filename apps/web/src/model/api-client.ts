@@ -8,6 +8,8 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 export interface RequestOptions {
     method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     body?: unknown;
+    rawBody?: BodyInit;
+    contentType?: string;
     /** Joindre le JWT d'accès et tenter un refresh sur 401 (vrai par défaut). */
     auth?: boolean;
     signal?: AbortSignal;
@@ -111,8 +113,12 @@ export class ApiClient {
 
     private async send(path: string, options: RequestOptions, csrfRetry = true): Promise<Response> {
         const method = options.method ?? "GET";
+        if (options.body !== undefined && options.rawBody !== undefined) {
+            throw new TypeError("Une requête ne peut pas contenir simultanément un corps JSON et un corps brut.");
+        }
         const headers: Record<string, string> = { Accept: "application/json" };
         if (options.body !== undefined) headers["Content-Type"] = "application/json";
+        if (options.rawBody !== undefined && options.contentType) headers["Content-Type"] = options.contentType;
         if (options.auth !== false && this.accessToken) headers.Authorization = `Bearer ${this.accessToken}`;
         if (!SAFE_METHODS.has(method)) headers[CSRF_HEADER] = await this.csrf();
 
@@ -120,7 +126,11 @@ export class ApiClient {
             method,
             headers,
             credentials: "same-origin",
-            ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+            ...(options.body !== undefined
+                ? { body: JSON.stringify(options.body) }
+                : options.rawBody !== undefined
+                  ? { body: options.rawBody }
+                  : {}),
             ...(options.signal ? { signal: options.signal } : {}),
         });
 

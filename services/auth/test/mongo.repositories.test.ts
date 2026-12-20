@@ -20,8 +20,8 @@ describe.skipIf(!explicitUri && !useMemoryServer)("Repositories Mongo (intégrat
     beforeAll(async () => {
         let uri = explicitUri;
         if (!uri) {
-            const { MongoMemoryServer } = await import("mongodb-memory-server");
-            const server = await MongoMemoryServer.create();
+            const { MongoMemoryReplSet } = await import("mongodb-memory-server");
+            const server = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
             uri = server.getUri("cms_auth_test");
             stop = async () => void (await server.stop());
         }
@@ -53,6 +53,25 @@ describe.skipIf(!explicitUri && !useMemoryServer)("Repositories Mongo (intégrat
         await expect(
             users.create({ name: "B", email: "dup@example.test", passwordHash: "h", role: "user" }),
         ).rejects.toBeDefined();
+    });
+
+    it("crée un seul administrateur lors d'amorçages Mongo concurrents", async () => {
+        const results = await Promise.all([
+            users.createInitialAdmin({
+                name: "Admin 1",
+                email: "bootstrap-1@example.test",
+                passwordHash: "hash-1",
+                role: "admin",
+            }),
+            users.createInitialAdmin({
+                name: "Admin 2",
+                email: "bootstrap-2@example.test",
+                passwordHash: "hash-2",
+                role: "admin",
+            }),
+        ]);
+        expect(results.filter(Boolean)).toHaveLength(1);
+        expect(await users.countByRole("admin")).toBe(1);
     });
 
     it("n'accepte pas d'opérateur Mongo injecté dans l'e-mail", async () => {

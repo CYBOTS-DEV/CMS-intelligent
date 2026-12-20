@@ -1,4 +1,5 @@
 import { useId, useRef } from "react";
+import { useNavigate } from "react-router";
 import { AlertTriangle, FileUp, Sparkles } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label } from "@cms-intelligent/ui";
 import type { AnyFieldDescriptor, ParseResult, SectionDescriptor } from "../../model/ai-parser.model";
@@ -67,7 +68,7 @@ function SectionCard({ section, defaults }: { section: SectionDescriptor; defaul
     );
 }
 
-function AnalysisResult({ result }: { result: ParseResult }) {
+function AnalysisResult({ result, onCreateContent }: { result: ParseResult; onCreateContent(result: ParseResult): void }) {
     return (
         <section aria-labelledby="resultat-analyse" className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -110,6 +111,10 @@ function AnalysisResult({ result }: { result: ParseResult }) {
                 ))}
             </div>
 
+            <Button onClick={() => onCreateContent(result)}>
+                Créer un contenu à partir de cette analyse
+            </Button>
+
             <details className="rounded-xl border border-border bg-card p-4">
                 <summary className="cursor-pointer text-sm font-medium">JSON Schema généré ({result.jsonSchemaDialect})</summary>
                 <pre className="mt-3 max-h-[28rem] overflow-auto rounded-lg bg-muted p-3 text-xs">
@@ -123,6 +128,7 @@ function AnalysisResult({ result }: { result: ParseResult }) {
 /** Analyse IA d'un instantané HTML/DOM : détection des sections et champs éditables (mois 2). */
 export function AiAnalysisPage() {
     const p = useAiAnalysisPresenter();
+    const navigate = useNavigate();
     const htmlId = useId();
     const siteId = useId();
     const fileId = useId();
@@ -198,7 +204,22 @@ export function AiAnalysisPage() {
 
             <div aria-live="polite" aria-busy={p.state.status === "running"}>
                 {p.state.status === "error" && <p className="text-sm text-red-800">{p.state.message}</p>}
-                {p.state.status === "done" && <AnalysisResult result={p.state.result} />}
+                {p.state.status === "done" && (
+                    <AnalysisResult
+                        result={p.state.result}
+                        onCreateContent={(result) => {
+                            const schemaTitle = result.jsonSchema.title;
+                            navigate("/contenus/nouveau", {
+                                state: {
+                                    title: result.siteName ?? (typeof schemaTitle === "string" ? schemaTitle : "Nouveau contenu"),
+                                    ...(result.siteName ? { siteName: result.siteName } : {}),
+                                    jsonSchema: result.jsonSchema,
+                                    data: result.defaults,
+                                },
+                            });
+                        }}
+                    />
+                )}
             </div>
         </div>
     );

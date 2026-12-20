@@ -2,7 +2,7 @@
   "name": "@cms-intelligent/content-service",
   "version": "0.1.0",
   "private": true,
-  "description": "ContentService : contenus, versions, médias et API de diffusion (squelette, mois suivants)",
+  "description": "ContentService : persistance et API REST des contenus CMS",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -14,15 +14,18 @@
   },
   "dependencies": {
     "@cms-intelligent/shared": "workspace:*",
+    "ajv": "8.20.0",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "helmet": "^8.3.0",
+    "mongoose": "9.13.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^24.13.3",
     "@types/supertest": "^7.2.0",
+    "mongodb-memory-server": "11.4.0",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",

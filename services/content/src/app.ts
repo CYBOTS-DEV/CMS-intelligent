@@ -4,38 +4,46 @@ import {
     type AccessTokenService,
     errorHandler,
     healthRouter,
+    type HealthCheck,
     type Logger,
     notFoundHandler,
     requestId,
-    requireAuth,
 } from "@cms-intelligent/shared";
+import { createContentRouter } from "./http/content.routes.js";
+import { createPublicContentRouter } from "./http/public-content.routes.js";
+import { createSiteRouter } from "./http/site.routes.js";
+import { createMediaRouter } from "./http/media.routes.js";
+import { createAuditRouter } from "./http/audit.routes.js";
+import type { ContentService } from "./services/content.service.js";
+import type { MediaService } from "./services/media.service.js";
+import type { SiteService } from "./services/site.service.js";
+import type { AuditService } from "./services/audit.service.js";
 
 export interface AppDeps {
     accessTokens: AccessTokenService;
+    content: ContentService;
+    sites: SiteService;
+    media: MediaService;
+    audit: AuditService;
     logger: Logger;
     trustProxy: number;
+    healthChecks?: Record<string, HealthCheck>;
 }
 
-/**
- * ContentService — SQUELETTE (mois 1).
- * Rôle prévu : CRUD et versioning des contenus, médias, API de diffusion vers les sites et journal d'audit.
- * Mois 1 : seuls le contrôle de santé et la vérification du JWT d'accès sont en place ;
- * aucune fonctionnalité métier n'est implémentée.
- */
 export function createApp(deps: AppDeps): Express {
     const app = express();
     app.disable("x-powered-by");
     app.set("trust proxy", deps.trustProxy);
     app.use(requestId());
     app.use(helmet());
-    app.use(express.json({ limit: "100kb" }));
+    app.use(express.json({ limit: "256kb" }));
 
-    const router = express.Router();
-    router.use(healthRouter("content-service"));
-    router.get("/status", requireAuth(deps.accessTokens), (_req, res) => {
-        res.json({ service: "content-service", implemented: false, message: "Fonctionnalités prévues pour les mois suivants." });
-    });
-    app.use("/api/content", router);
+    app.use("/api/content", healthRouter("content-service", deps.healthChecks));
+    app.use("/api/content/public/v1", createPublicContentRouter(deps.content, deps.sites, deps.media));
+    app.use("/api/content/media", createMediaRouter(deps.accessTokens, deps.media));
+    app.use("/api/content/sites", createSiteRouter(deps.accessTokens, deps.sites));
+    app.use("/api/content/audit", createAuditRouter(deps.accessTokens, deps.audit));
+    app.use("/api/content", createContentRouter({ accessTokens: deps.accessTokens, service: deps.content }));
 
     app.use(notFoundHandler());
     app.use(errorHandler(deps.logger));

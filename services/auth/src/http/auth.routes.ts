@@ -104,3 +104,18 @@ export function createAuthRouter({ auth, accessTokens, csrf, limiters, publicReg
 
     return router;
 }
+
+/** Route de confirmation d'accès réservée aux administrateurs, montée sous /api/admin. */
+export function createAdminRouter({ auth, accessTokens }: Pick<AuthRouterDeps, "auth" | "accessTokens">): Router {
+    const router = Router();
+    router.get(
+        "/",
+        requireAuth(accessTokens),
+        requireActiveUser(auth),
+        requireRole("admin"),
+        async (req, res) => {
+            res.json({ user: await auth.getActiveUser(req.user!.id) });
+        },
+    );
+    return router;
+}

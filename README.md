@@ -3,12 +3,14 @@
 CMS headless intelligent pour des sites générés (notamment avec **Lovable**) : analyse du site, détection des
 contenus éditables par un LLM, JSON Schema, formulaires dynamiques, versioning et API de restitution.
 
-> **État actuel : mois 1 et mois 2.** Authentification, API Gateway, coquille de l'interface (variante B
-> « tableau de bord moderne », menu à droite), toasts, et **AiParserService** : analyse d'un instantané HTML/DOM,
-> détection des sections et champs éditables par un LLM (fournisseur simulé par défaut), JSON Schema 2020-12
-> validé (Zod + Ajv) — voir [services/ai-parser/README.md](services/ai-parser/README.md). La gestion des
-> contenus (formulaires, versioning), des médias et le journal d'audit sont **prévus pour les mois suivants** :
-> ContentService n'est qu'un squelette et ces pages sont marquées « à venir » dans l'interface.
+> **État actuel : mois 1, mois 2 et fonctionnalités essentielles du mois 3 terminés ; industrialisation du mois 4
+> non commencée.** Authentification, API Gateway, coquille de
+> l'interface (variante B « tableau de bord moderne », menu à droite), toasts et **AiParserService** : analyse
+> d'un instantané HTML/DOM, détection des sections et champs éditables par un fournisseur simulé par défaut,
+> JSON Schema 2020-12 validé (Zod + Ajv) — voir [services/ai-parser/README.md](services/ai-parser/README.md).
+> ContentService fournit une API CRUD protégée, une persistance MongoDB versionnée, un workflow de publication,
+> une API de restitution à clés individuelles par site, le téléversement sécurisé des médias et un journal d'audit
+> consultable par les administrateurs.
 
 ---
 
@@ -26,7 +28,7 @@ services/
   gateway/   :4000     API Gateway (processus indépendant, point d'entrée unique /api)
   auth/      :4001     AuthService (MongoDB) — opérationnel
   ai-parser/ :4002     AiParserService — analyse HTML/DOM par LLM, JSON Schema (résultats en mémoire)
-  content/   :4003     ContentService — squelette (santé + route protégée de statut)
+  content/   :4003     ContentService — CRUD de contenus et versions (MongoDB)
 ```
 
 ### Communication
@@ -34,7 +36,7 @@ services/
 ```
 Navigateur ──► Vite (5173) ──/api──► API Gateway (4000) ──/api/auth────► AuthService (4001) ──► MongoDB
                                                        ├─/api/ai──────► AiParserService (4002) ──► LLM (optionnel)
-                                                       └─/api/content─► ContentService (4003)
+                                                       └─/api/content─► ContentService (4003) ──► MongoDB
 ```
 
 - **HTTP/JSON synchrone** uniquement. Le navigateur ne parle qu'à la gateway (via le proxy Vite en
@@ -144,7 +146,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 | `LLM_TIMEOUT_MS`, `LLM_MAX_OUTPUT_TOKENS` | ai-parser | Délai (45 000 ms) et taille maximale de la réponse du LLM |
 | `AI_MAX_HTML_CHARS` | ai-parser | Taille maximale du HTML soumis (500 000 caractères) |
 | `AI_RATE_LIMIT_WINDOW_MINUTES`, `AI_RATE_LIMIT_MAX` | ai-parser | Analyses autorisées par utilisateur (10 / 15 min) |
-| `MONGODB_URI` | auth | URI de la base MongoDB d'AuthService |
+| `MONGODB_URI` | auth, content | URI de la base MongoDB de chaque service (collections indépendantes) |
 | `JWT_ACCESS_SECRET` | auth, ai-parser, content | Secret de signature des JWT (≥ 32 caractères, **identique** dans ces services) |
 | `CSRF_SECRET` | auth | Secret du jeton CSRF (≥ 32 caractères, différent du précédent) |
 | `JWT_ISSUER`, `JWT_AUDIENCE` | auth, ai-parser, content | Émetteur / audience attendus dans les JWT |
@@ -163,10 +165,11 @@ Aucun secret n'a de valeur par défaut : un service refuse de démarrer si un se
 
 ### Base de données locale, sans Docker
 
-`pnpm db:dev` démarre un vrai serveur MongoDB (binaire `mongod` téléchargé une fois par mongodb-memory-server
+`pnpm db:dev` démarre un vrai replica set MongoDB à un membre (binaire `mongod` téléchargé une fois par mongodb-memory-server
 dans `%USERPROFILE%\.cache\mongodb-binaries`, ~80 Mo, sans installation système ni droits administrateur) :
 - écoute uniquement sur `127.0.0.1:27017`, **sans authentification** : réservé au poste de développement ;
 - données **persistantes** dans `.data/mongo` (ignoré par Git) : les comptes survivent aux redémarrages ;
+- le replica set est requis pour les transactions atomiques de ContentService et du bootstrap admin ;
 - pour repartir de zéro : arrêter la base puis supprimer le dossier `.data\mongo`.
 
 ### Démarrage (deux terminaux)
@@ -209,6 +212,64 @@ Le premier administrateur est créé par `pnpm seed:admin` (lit `ADMIN_EMAIL`/`A
 passe, refuse si un administrateur existe déjà). Les comptes suivants (`editor`, `user`, `admin`) sont créés par
 un administrateur via `POST /api/auth/users`.
 
+`GET /api/admin` vérifie le JWT d'accès, l'existence et l'état actif du compte, puis exige le rôle `admin`.
+La réponse contient uniquement le profil public de l'administrateur. Pour vérifier le refus RBAC, utilisez le
+même endpoint avec un jeton d'un compte `user` (réponse `403`).
+
+### Content REST API
+
+Toutes les routes passent par la gateway sous `/api/content`. Elles exigent un JWT et le rôle `admin` ou
+`editor` : un editor ne voit et ne modifie que ses contenus ; un admin dispose d'une portée globale. Le rôle
+`user` reçoit `403`.
+
+| Méthode et route | Fonction |
+|---|---|
+| `GET /api/content` | Lister les contenus dans la portée autorisée |
+| `POST /api/content` | Créer un contenu et la version initiale |
+| `GET /api/content/:id` | Lire un contenu |
+| `GET /api/content/:id/versions` | Lire ses snapshots de révision |
+| `PUT /api/content/:id` | Remplacer le contenu avec `expectedVersion` obligatoire |
+| `POST /api/content/:id/publish` | Publier la version courante avec `{ expectedVersion }` |
+| `DELETE /api/content/:id/publish` | Dépublier le contenu |
+| `DELETE /api/content/:id` | Supprimer le contenu courant, en conservant ses révisions |
+
+Le corps de création/modification est `{ title, siteName?, siteId?, contentType?, jsonSchema, data }`; `contentType`
+vaut `page` par défaut et doit être un identifiant simple en minuscules. Le `PUT` ajoute `expectedVersion`.
+Le schéma est validé contre le sous-ensemble JSON Schema 2020-12 produit par AiParserService, puis `data` est
+validé contre ce schéma avant toute écriture. Les mises à jour avec une version obsolète répondent `409
+CONTENT_VERSION_CONFLICT`. Les créations restent en brouillon. Une publication explicite fige la version publique;
+les modifications suivantes ne changent pas le snapshot servi avant une nouvelle publication.
+
+Les sites consommateurs sont administrés avec le JWT d'un administrateur :
+
+| Méthode et route | Fonction |
+|---|---|
+| `GET /api/content/sites` | Lister les sites sans exposer de clé |
+| `POST /api/content/sites` | Créer un site `{ name, slug }` |
+| `POST /api/content/sites/:id/key` | Générer/rotater la clé du site |
+| `DELETE /api/content/sites/:id/key` | Révoquer immédiatement la clé |
+| `PATCH /api/content/sites/:id` | Activer/désactiver avec `{ isActive }` |
+| `POST /api/content/media?siteId=...` | Téléverser une image (admin/editor, corps binaire) |
+| `GET /api/content/audit?page=1&limit=25` | Consulter les événements d'audit (administrateur uniquement) |
+
+Une clé aléatoire individuelle est retournée uniquement à la création ou rotation; seule son empreinte SHA-256 est
+stockée. La rotation invalide l'ancienne clé. L'API externe n'accepte pas de JWT administrateur :
+
+| Méthode et route publique | Fonction |
+|---|---|
+| `GET /api/content/public/v1/contents?type=page&page=1&limit=20` | Lister les contenus publiés du site de la clé |
+| `GET /api/content/public/v1/contents/:id` | Lire un contenu publié seulement s'il appartient au site de la clé |
+| `GET /api/content/public/v1/media/:id` | Lire un média seulement s'il appartient au site de la clé |
+
+Les routes publiques exigent `X-API-Key`, ne renvoient jamais de brouillon, propriétaire, JSON Schema ou révisions,
+et ne permettent aucun accès inter-sites. La liste répond `{ contents, pagination: { page, limit, total, pages } }`;
+les contenus historiques sans site associé restent privés.
+
+Les images PNG, JPEG et WebP sont limitées à 5 Mio et vérifiées par leur signature binaire avant stockage local.
+Le journal d'audit consigne l'auteur, son rôle, l'action, la cible et la date dans la même transaction MongoDB que
+les opérations de contenu, site et média lorsque c'est applicable. Il ne stocke ni contenu ni clé/secret et sa
+consultation est limitée aux administrateurs.
+
 ---
 
 ## 6. Vérifications
@@ -225,14 +286,19 @@ Tests MongoDB réels (opt-in, MongoDB éphémère téléchargé une fois, ~800 M
 
 ```powershell
 $env:MONGODB_MEMORY_SERVER = "1"
-pnpm --filter @cms-intelligent/auth-service exec vitest run
+pnpm --filter @cms-intelligent/auth-service exec vitest run test/mongo.repositories.test.ts
+pnpm --filter @cms-intelligent/content-service exec vitest run test/mongo.content.test.ts
 ```
 
 Ce que couvrent les tests :
 - **auth** : connexion, erreurs génériques, rotation et détection de réutilisation du refresh token
   (révocation de la famille), déconnexion, CSRF double submit, contrôle d'`Origin`, rôles, inscription
   désactivée, interdiction de s'attribuer un rôle, limitation des tentatives, validation, injection NoSQL ;
-  dépôts Mongo contre un vrai `mongod` (opt-in).
+  dépôts Mongo et bootstrap admin concurrent contre un replica set éphémère (opt-in).
+- **content** : API CRUD, RBAC et périmètre admin/editor, validation JSON Schema issue du builder AiParser,
+  conflits de versions, publication/dépublication, clés API hachées/rotées/révoquées, isolation par site,
+  filtrage et pagination, permissions de consultation et pagination du journal d'audit ; persistence et snapshots
+  publiés contre un replica set éphémère.
 - **gateway** : relais, santé agrégée, 502 quand un service est arrêté, CORS, délai de relais propre à chaque service.
 - **ai-parser** : validation des entrées, extraction (scripts/iframes ignorés, limites), prompt (délimiteurs à
   nonce, faux marqueurs), fournisseur simulé de bout en bout sur une page fictive multi-sections, JSON Schema validé
@@ -263,22 +329,22 @@ proxy Vite rend les appels *same-origin*. Accéder au front par une **adresse IP
 
 ## 8. Limites actuelles
 
-- **MongoDB** : en local, base de développement `pnpm db:dev` (mongod autonome, sans authentification, sans
-  réplication ni sauvegarde) ; une base gérée (Docker de l'entreprise ou serveur) reste à prévoir pour les autres
-  environnements.
+- **MongoDB** : en local, base de développement `pnpm db:dev` (replica set à un membre, sans authentification ni
+  sauvegarde) ; une base gérée reste à prévoir pour les autres environnements.
 - **Docker** : aucun Dockerfile n'est fourni à ce stade (sera traité avec l'environnement Docker de l'entreprise).
 - Limiteurs de débit **en mémoire** : valables pour une seule instance (prévoir Redis en cas de mise à l'échelle).
 - La gateway ne vérifie pas elle-même les JWT : chaque service protège ses routes.
 - **AiParserService** : entrée HTML uniquement (pas de récupération d'URL, pas d'analyse de fichiers TSX), résultats
   conservés **en mémoire** (perdus au redémarrage, MongoDB non branché), fournisseur LLM réel **jamais testé** avec
   un vrai service. Détails : [services/ai-parser/README.md](services/ai-parser/README.md#limites-connues).
+- **ContentService** : l'API CRUD, les formulaires dynamiques, la publication/restitution, les médias et le journal
+  d'audit sont implémentés. Le stockage média actuel est local : un stockage objet/partagé est nécessaire pour
+  plusieurs instances.
 - `apps/web/prototypes/cms-shell.prototype.html` : maquette HTML statique de la variante B retenue (« Tableau de
   bord moderne »), conservée comme référence visuelle ; elle n'est ni importée ni déployée. L'interface réelle de
   cette variante est implémentée dans `apps/web/src`. Ouverture : double-clic sur le fichier.
 
 ## 9. Étapes suivantes
 
-1. AiParserService : test avec un fournisseur LLM réel (clé à fournir), persistance MongoDB des analyses.
-2. ContentService : CRUD, versioning, médias, API de restitution, journal d'audit.
-3. Front : formulaires dynamiques à partir du JSON Schema, sanitisation des contenus riches.
-4. Dockerfiles multi-stage, CI, base MongoDB persistante.
+1. Dans une étape dédiée, persister les analyses AiParser et évaluer le fournisseur LLM réel avec des tests propres.
+2. Finaliser CI, déploiement, sauvegardes et documentation opérationnelle au Mois 4.

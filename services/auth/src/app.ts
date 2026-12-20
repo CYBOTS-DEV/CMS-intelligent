@@ -11,7 +11,7 @@ import {
     notFoundHandler,
     requestId,
 } from "@cms-intelligent/shared";
-import { createAuthRouter } from "./http/auth.routes.js";
+import { createAdminRouter, createAuthRouter } from "./http/auth.routes.js";
 import { createRateLimiters } from "./http/rate-limit.js";
 import type { AuthService } from "./services/auth.service.js";
 
@@ -47,6 +47,7 @@ export function createApp(deps: AppDeps): Express {
             publicRegistration: deps.publicRegistration,
         }),
     );
+    app.use("/api/admin", createAdminRouter({ auth: deps.auth, accessTokens: deps.accessTokens }));
 
     app.use(notFoundHandler());
     app.use(errorHandler(deps.logger));
