@@ -18,6 +18,7 @@ import { MediaModel } from "../src/repositories/mongo/media.model.js";
 import { AuditEventModel } from "../src/repositories/mongo/audit-event.model.js";
 import { MongoAuditRepository } from "../src/repositories/mongo/mongo-audit.repository.js";
 import { AuditService } from "../src/services/audit.service.js";
+import type { AuditRepository } from "../src/repositories/ports.js";
 import { ContentService } from "../src/services/content.service.js";
 import { SiteService } from "../src/services/site.service.js";
 import { MediaService } from "../src/services/media.service.js";
@@ -108,6 +109,36 @@ describe("MongoContentRepository (intégration replica set)", () => {
         expect(await repository.delete(created.id, "editor-1", "editor-1", "editor")).toBe(true);
         expect(await ContentModel.countDocuments({ _id: created.id })).toBe(0);
         expect(await ContentRevisionModel.countDocuments({ contentId: created.id })).toBe(3);
+    }, 30_000);
+
+    it("annule création, version et révision si l'écriture d'audit échoue", async () => {
+        const failingAudit: AuditRepository = {
+            record: async () => {
+                throw new Error("Audit unavailable.");
+            },
+            list: async () => ({ events: [], total: 0 }),
+        };
+        const repositoryWithFailingAudit = new MongoContentRepository(failingAudit);
+
+        await expect(repositoryWithFailingAudit.create(CONTENT_SNAPSHOT, "editor-1", "editor")).rejects.toThrow(
+            "Audit unavailable.",
+        );
+        expect(await ContentModel.countDocuments()).toBe(0);
+        expect(await ContentRevisionModel.countDocuments()).toBe(0);
+
+        const created = await repository.create(CONTENT_SNAPSHOT, "editor-1", "editor");
+        await expect(
+            repositoryWithFailingAudit.update(
+                created.id,
+                "editor-1",
+                1,
+                { ...CONTENT_SNAPSHOT, title: "Ne doit pas être persisté" },
+                "editor-1",
+                "editor",
+            ),
+        ).rejects.toThrow("Audit unavailable.");
+        expect(await repository.findById(created.id)).toMatchObject({ version: 1, title: CONTENT_SNAPSHOT.title });
+        expect(await ContentRevisionModel.countDocuments({ contentId: created.id })).toBe(1);
     }, 30_000);
 
     it("isole les editors et garantit une seule mise à jour concurrente par version", async () => {
